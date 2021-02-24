@@ -9,63 +9,65 @@ The simplest approach, especially with an existing system, is to create a new Re
 #Generic Repository Interface
 Another approach is to go ahead and create a simple, generic interface for your Repository. You can constrain what kind of types it works with to be of a certain type, or to implement a certain interface (e.g. ensuring it has an Id property, as is done below using a base class). An example of a generic C# repository interface might be:
 
-Copy
-public interface IRepository<T> where T : EntityBase
-{
-    T GetById(int id);
-    IEnumerable<T> List();
-    IEnumerable<T> List(Expression<Func<T, bool>> predicate);
-    void Add(T entity);
-    void Delete(T entity);
-    void Edit(T entity);
-}
-public abstract class EntityBase
-{
-   public int Id { get; protected set; }
-}
+
+`public interface IRepository<T> where T : EntityBase`
+`{`
+    `T GetById(int id);`
+    `IEnumerable<T> List();`
+    `IEnumerable<T> List(Expression<Func<T, bool>> predicate);`
+    `void Add(T entity);`
+    `void Delete(T entity);`
+    `void Edit(T entity);`
+`}`
+`public abstract class EntityBase`
+`{`
+   `public int Id { get; protected set; }`
+`}`
+
 The advantage of this approach is that it ensures you have a common interface for working with any of your objects. You can also simplify the implementation by using a Generic Repository Implementation (below). Note that taking in a predicate eliminates the need to return an IQueryable, since any filter details can be passed into the repository. This can still lead to leaking of data access details into calling code, though. Consider using the Specification pattern (described below) to alleviate this issue if you encounter it.
 
 #Generic Repository Implementation
 Assuming you create a Generic Repository Interface, you can implement the interface generically as well. Once this is done, you can easily create repositories for any given type without having to write any new code, and your classes the declare dependencies can simply specify IRepository<Item> as the type, and it's easy for your IoC container to match that up with a Repository<Item> implementation. You can see an example Generic Repository Implementation, using Entity Framework, here.
 
-Copy
-public class Repository<T> : IRepository<T> where T : EntityBase
-{
-    private readonly ApplicationDbContext _dbContext;
-    public Repository(ApplicationDbContext dbContext)
-    {
-        _dbContext = dbContext;
-    }
-    public virtual T GetById(int id)
-    {
-        return _dbContext.Set<T>().Find(id);
-    }
-    public virtual IEnumerable<T> List()
-    {
-        return _dbContext.Set<T>().AsEnumerable();
-    }
-    public virtual IEnumerable<T> List(System.Linq.Expressions.Expression<Func<T, bool>> predicate)
-    {
-        return _dbContext.Set<T>()
-               .Where(predicate)
-               .AsEnumerable();
-    }
-    public void Insert(T entity)
-    {
-        _dbContext.Set<T>().Add(entity);
-        _dbContext.SaveChanges();
-    }
-    public void Update(T entity)
-    {
-        _dbContext.Entry(entity).State = EntityState.Modified;
-        _dbContext.SaveChanges();
-    }
-    public void Delete(T entity)
-    {
-        _dbContext.Set<T>().Remove(entity);
-        _dbContext.SaveChanges();
-    }
-}
+
+`public class Repository<T> : IRepository<T> where T : EntityBase`
+`{`
+    `private readonly ApplicationDbContext _dbContext;`
+    `public Repository(ApplicationDbContext dbContext)`
+    `{`
+        `_dbContext = dbContext;`
+    `}`
+    `public virtual T GetById(int id)`
+    `{`
+        `return _dbContext.Set<T>().Find(id);`
+    `}`
+    `public virtual IEnumerable<T> List()`
+    `{`
+        `return _dbContext.Set<T>().AsEnumerable();`
+    `}`
+    `public virtual IEnumerable<T> List(System.Linq.Expressions.Expression<Func<T, bool>> predicate)`
+    `{`
+        `return _dbContext.Set<T>()`
+               `.Where(predicate)`
+               `.AsEnumerable();`
+    `}`
+    `public void Insert(T entity)`
+    `{`
+        `_dbContext.Set<T>().Add(entity);`
+        `_dbContext.SaveChanges();`
+    `}`
+    `public void Update(T entity)`
+    `{`
+        `_dbContext.Entry(entity).State = EntityState.Modified;`
+        `_dbContext.SaveChanges();`
+    `}`
+    `public void Delete(T entity)`
+    `{`
+        `_dbContext.Set<T>().Remove(entity);`
+        `_dbContext.SaveChanges();`
+    `}`
+`}`
+
 Note that in this implementation, all operations are saved as they are performed; there is no Unit of Work being applied. There are a variety of ways in which Unit of Work behavior can be added to this implementation, the simplest of which being to add an explicit Save() method to the IRepository<T> method, and to only call the underlying SaveChanges() method from this method.
 
 #IQueryable?
@@ -73,8 +75,8 @@ Another common question with Repositories has to do with what they return. Shoul
 
 A problem with this approach is that it tends to result in business logic bleeding into higher application layers, and becoming duplicated there. If the rule for returning valid customers is that they're not disabled and they've bought something in the last year, it would be better to have a method ListValidCustomers() that encapsulates this logic rather than specifying these criteria in lambda expressions in multiple different UI layer references to the repository. Another common example in real applications is the use of "soft deletes" represented by an IsActive or IsDeleted property on an entity. Once an item has been deleted, 99% of the time it should be excluded from display in any UI scenario, so nearly every request will include something like
 
-Copy
-.Where(foo => foo.IsActive)
+`.Where(foo => foo.IsActive)`
+
 in addition to whatever other filters are present. This is better achieved within the repository, where it can be the default behavior of the List() method, or the List() method might be renamed to something like ListActive(). If it's truly necessary to view deleted/inactive items, a special List method can be used for just this (probably rare) purpose.
 
 #Specification
